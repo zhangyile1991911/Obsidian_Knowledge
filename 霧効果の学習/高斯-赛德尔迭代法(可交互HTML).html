@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gauss–Seidel 隐式扩散 · 5×5 逐格演示</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html {
+      color-scheme: dark;
+    }
+    body.vs-dark-modern {
+      --vs-bg: #1f1f1f;
+      --vs-card: #181818;
+      --vs-content: #252526;
+      --vs-hover: #2a2d2e;
+      --vs-border: #3c3c3c;
+      --vs-card-border: #2b2b2b;
+      --vs-fg: #cccccc;
+      --vs-fg-bright: #e8e8e8;
+      --vs-muted: #9d9d9d;
+      --vs-primary: #0078d4;
+      --vs-primary-fg: #ffffff;
+      --vs-warning: #e5c07b;
+      --vs-success: #4ec9b0;
+      --vs-link: #3794ff;
+      background-color: var(--vs-bg);
+      color: var(--vs-fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    }
+    .font-mono {
+      font-family: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+    }
+    .vs-card {
+      background-color: var(--vs-card);
+      border: 1px solid var(--vs-card-border);
+    }
+    .vs-btn {
+      background-color: var(--vs-content);
+      color: var(--vs-fg);
+      border: 1px solid var(--vs-border);
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .vs-btn:hover {
+      background-color: var(--vs-hover);
+      border-color: var(--vs-primary);
+    }
+    .vs-btn-primary {
+      background-color: var(--vs-primary);
+      color: var(--vs-primary-fg);
+      border: 1px solid var(--vs-primary);
+      transition: opacity 120ms ease;
+    }
+    .vs-btn-primary:hover {
+      opacity: 0.9;
+    }
+    .gs-cell {
+      transition: background-color 180ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+    }
+    .gs-target {
+      border-color: var(--vs-warning) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--vs-warning) 45%, transparent);
+      transform: scale(1.03);
+      z-index: 2;
+    }
+    .gs-commit {
+      border-color: var(--vs-warning) !important;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--vs-warning) 60%, transparent);
+      transform: scale(1.04);
+      z-index: 2;
+    }
+    .gs-nb-cur {
+      border-color: var(--vs-success) !important;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vs-success) 55%, transparent);
+    }
+    .gs-nb-prev {
+      border-color: var(--vs-link) !important;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vs-link) 55%, transparent);
+    }
+    .gs-x0-target {
+      border-color: var(--vs-warning) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--vs-warning) 45%, transparent);
+      z-index: 2;
+    }
+    .halo-pill {
+      font-size: 12px;
+      line-height: 1.2;
+      white-space: nowrap;
+      background-color: var(--vs-content);
+    }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--vs-primary);
+      outline-offset: 2px;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .frac-inline {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1.05;
+      font-size: 12px;
+    }
+    .frac-inline .num {
+      border-bottom: 1px solid currentColor;
+      padding: 0 3px;
+    }
+    .frac-inline .den {
+      padding: 0 3px;
+    }
+  </style>
+</head>
+<body class="vs-dark-modern antialiased p-0 m-0">
+  <div class="max-w-5xl mx-auto px-3 sm:px-5 py-4 space-y-3.5">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3" style="border-bottom: 1px solid var(--vs-card-border);">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight" style="color: var(--vs-fg-bright);">Gauss–Seidel 隐式扩散 · 5×5 中心视野</h1>
+          <span id="modeBadge" class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--vs-content); color: var(--vs-fg); border: 1px solid var(--vs-border);">
+            精确分数模式
+          </span>
+        </div>
+        <p class="text-xs leading-relaxed" style="color: var(--vs-muted);">
+          仅展示中心 <span class="font-mono" style="color: var(--vs-fg-bright);">(32,32)</span> 周围的 5×5 区域（<span class="font-mono">x: 30..34, y: 30..34</span>）；后台按完整 <span class="font-mono">64×64</span> 内部网格与边界条件计算。<span class="font-mono">N=64, Δt=1/64, diff=1/256, a=1/4</span>，模拟时刻不变。
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 text-xs">
+        <div class="vs-card px-2.5 py-1 rounded-md tabular-nums">
+          <span style="color: var(--vs-muted);">轮次</span>
+          <span id="roundLabel" class="font-semibold ml-1" style="color: var(--vs-fg-bright);">第 1 轮 (k=0)</span>
+        </div>
+        <div class="vs-card px-2.5 py-1 rounded-md tabular-nums">
+          <span style="color: var(--vs-muted);">状态</span>
+          <span id="phaseLabel" class="font-semibold ml-1" style="color: var(--vs-fg-bright);">初始</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary Controls -->
+    <section class="vs-card rounded-lg p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnReset" class="vs-btn px-2.5 py-1.5 text-xs rounded-md cursor-pointer">重置</button>
+          <button id="btnPrev" class="vs-btn px-2.5 py-1.5 text-xs rounded-md cursor-pointer">上一步</button>
+          <button id="btnPlay" class="vs-btn-primary px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer">播放</button>
+          <button id="btnNext" class="vs-btn px-2.5 py-1.5 text-xs rounded-md cursor-pointer">下一步</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <label class="flex items-center gap-1.5" style="color: var(--vs-muted);">
+            <span>速度</span>
+            <select id="speedSelect" class="px-2 py-1 rounded-md text-xs cursor-pointer" style="background-color: var(--vs-content); color: var(--vs-fg); border: 1px solid var(--vs-border);">
+              <option value="1100">慢</option>
+              <option value="550" selected>中</option>
+              <option value="220">快</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color: var(--vs-muted);">
+            <input id="chkSkipZero" type="checkbox" checked style="accent-color: var(--vs-primary);" />
+            <span>跳过全零格</span>
+          </label>
+          <div class="flex rounded-md overflow-hidden text-xs" style="border: 1px solid var(--vs-border);">
+            <button id="btnFmtFrac" class="px-2.5 py-1 cursor-pointer">分数</button>
+            <button id="btnFmtDec" class="px-2.5 py-1 cursor-pointer">小数</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress slider for Round 1 & 2 walkthrough -->
+      <div class="space-y-1">
+        <div class="flex items-center justify-between text-xs" style="color: var(--vs-muted);">
+          <span id="stepTitle" class="font-medium" style="color: var(--vs-fg-bright);">初始状态：x₀ 仅中心为 1，x 全为 0</span>
+          <span id="stepCounter" class="font-mono tabular-nums">0 / 100</span>
+        </div>
+        <input id="timeline" type="range" min="0" max="100" value="0" class="w-full cursor-pointer" style="accent-color: var(--vs-primary);" />
+      </div>
+
+      <!-- Keyframes & higher rounds -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2" style="border-top: 1px solid var(--vs-card-border);">
+        <span class="text-xs mr-1" style="color: var(--vs-muted);">关键节点：</span>
+        <button data-jump="r1_center_commit" class="jump-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">R1 中心 (32,32)</button>
+        <button data-jump="r1_end" class="jump-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">R1 结束</button>
+        <button data-jump="r2_center_preview" class="jump-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">R2 中心代入前</button>
+        <button data-jump="r2_center_commit" class="jump-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">R2 中心写回后</button>
+        <button data-jump="r2_end" class="jump-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">R2 结束</button>
+        <span class="text-xs mx-1" style="color: var(--vs-border);">|</span>
+        <span class="text-xs" style="color: var(--vs-muted);">后续收敛：</span>
+        <button data-round="5" class="round-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">第 5 轮</button>
+        <button data-round="10" class="round-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">第 10 轮</button>
+        <button data-round="20" class="round-btn vs-btn px-2 py-1 text-xs rounded-md cursor-pointer">第 20 轮</button>
+      </div>
+    </section>
+
+    <!-- Formula & Substitution Card (placed above dual grids) -->
+    <section class="vs-card rounded-lg p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid var(--vs-card-border);">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-sm font-semibold" style="color: var(--vs-fg-bright);">代入计算</h2>
+          <span class="text-xs font-mono px-2 py-0.5 rounded" style="background-color: var(--vs-content); border: 1px solid var(--vs-card-border); color: var(--vs-muted);">
+            X = (X₀ + 0.25 × (L + R + B + T)) / 2
+          </span>
+        </div>
+        <span id="haloNotice" class="text-xs hidden" style="color: var(--vs-warning);"></span>
+      </div>
+
+      <div id="formulaBox" class="text-sm leading-relaxed overflow-x-auto py-0.5 min-h-[34px] flex items-center"></div>
+
+      <div id="insightBox" class="text-xs leading-relaxed p-2.5 rounded-md min-h-[38px]" style="background-color: var(--vs-content); border: 1px solid var(--vs-card-border); color: var(--vs-fg);"></div>
+    </section>
+
+    <!-- Dual Grids -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <!-- Fixed x0 grid -->
+      <div class="vs-card rounded-lg p-3 sm:p-4 space-y-2.5 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold" style="color: var(--vs-fg-bright);">固定输入 <span class="font-mono">x0</span></h2>
+            <p class="text-xs" style="color: var(--vs-muted);">扩散前的密度快照，整个迭代过程中保持不变</p>
+          </div>
+          <span class="text-xs font-mono px-2 py-0.5 rounded" style="background-color: var(--vs-content); border: 1px solid var(--vs-border); color: var(--vs-muted);">只读</span>
+        </div>
+        <div id="gridX0Wrap" class="overflow-x-auto pb-1">
+          <div id="gridX0" class="min-w-[290px]"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs pt-2" style="color: var(--vs-muted); border-top: 1px solid var(--vs-card-border);">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm border-2 inline-block" style="border-color: var(--vs-warning);"></span>
+            正在读取的 <span class="font-mono">X₀</span>
+          </span>
+          <span>扫描顺序：列 <span class="font-mono">i: 30→34</span>（左→右），行 <span class="font-mono">j: 30→34</span>（下→上）</span>
+        </div>
+      </div>
+
+      <!-- Dynamic x grid -->
+      <div class="vs-card rounded-lg p-3 sm:p-4 space-y-2.5 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold" style="color: var(--vs-fg-bright);">当前估计 <span class="font-mono">x</span></h2>
+            <p class="text-xs" style="color: var(--vs-muted);">原地更新（点击任意格子可跳到该格计算）</p>
+          </div>
+          <span class="text-xs font-mono px-2 py-0.5 rounded" style="background-color: var(--vs-content); border: 1px solid var(--vs-border); color: var(--vs-muted);">原地迭代</span>
+        </div>
+        <div id="gridXWrap" class="overflow-x-auto pb-1">
+          <div id="gridX" class="min-w-[290px]"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-2" style="color: var(--vs-muted); border-top: 1px solid var(--vs-card-border);">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-3 rounded-sm border-2 inline-block" style="border-color: var(--vs-warning);"></span>
+            目标 <span class="font-mono">[X]</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-3 rounded-sm border-2 inline-block" style="border-color: var(--vs-success);"></span>
+            左/下（本轮已更新）
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3 h-3 rounded-sm border-2 inline-block" style="border-color: var(--vs-link);"></span>
+            右/上（上轮保留）
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Neighbor Symmetry & Convergence Check -->
+    <section class="vs-card rounded-lg p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold" style="color: var(--vs-fg-bright);">四邻对称性与残差对照</h2>
+          <p class="text-xs" style="color: var(--vs-muted);">比较中心 <span class="font-mono">(32,32)</span> 的四个直接邻格，以及全场方程残差 <span class="font-mono">max |2x - (x0 + 0.25·S)|</span></p>
+        </div>
+        <span id="curStatsBadge" class="text-xs font-mono px-2 py-0.5 rounded tabular-nums" style="background-color: var(--vs-content); border: 1px solid var(--vs-border); color: var(--vs-fg-bright);"></span>
+      </div>
+
+      <!-- Live 4-neighbor bars -->
+      <div id="neighborBars" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+      <!-- Summary table across rounds -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--vs-border); color: var(--vs-muted);">
+              <th class="py-1.5 pr-3 font-medium">轮次结束</th>
+              <th class="py-1.5 px-2 font-medium font-mono">中心 (32,32)</th>
+              <th class="py-1.5 px-2 font-medium font-mono">左/下 (31,32)</th>
+              <th class="py-1.5 px-2 font-medium font-mono">右/上 (33,32)</th>
+              <th class="py-1.5 px-2 font-medium">四邻差 |右-左|</th>
+              <th class="py-1.5 pl-2 font-medium text-right">全场最大残差</th>
+            </tr>
+          </thead>
+          <tbody id="summaryTbody" class="tabular-nums font-mono"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    (() => {
+      const N = 64;
+      const SIZE = N + 2;
+      const MIN_C = 30;
+      const MAX_C = 34;
+      const HALO_MIN = 29;
+      const HALO_MAX = 35;
+
+      // Exact dyadic rational: n / 2^s (normalized so n is odd or 0)
+      const D_ZERO = { n: 0n, s: 0 };
+      const D_ONE = { n: 1n, s: 0 };
+
+      function normD(n, s) {
+        if (n === 0n) return D_ZERO;
+        while (s > 0 && (n & 1n) === 0n) {
+          n >>= 1n;
+          s -= 1;
+        }
+        return { n, s };
+      }
+
+      function addD(a, b) {
+        if (a.n === 0n) return b;
+        if (b.n === 0n) return a;
+        const m = a.s > b.s ? a.s : b.s;
+        const na = a.n << BigInt(m - a.s);
+        const nb = b.n << BigInt(m - b.s);
+        return normD(na + nb, m);
+      }
+
+      function updateCellD(x0v, L, R, B, T) {
+        const s = addD(addD(L, R), addD(B, T));
+        const x04 = x0v.n === 0n ? D_ZERO : normD(x0v.n << 2n, x0v.s);
+        const num = addD(x04, s);
+        if (num.n === 0n) return D_ZERO;
+        return normD(num.n, num.s + 3);
+      }
+
+      function dToFloat(d) {
+        if (d.n === 0n) return 0;
+        if (d.s <= 50) return Number(d.n) / Math.pow(2, d.s);
+        const str = d.n.toString(2);
+        const exp = str.length - 1 - d.s;
+        if (exp < -1020) return 0;
+        const take = Math.min(53, str.length);
+        const mant = parseInt(str.slice(0, take), 2);
+        return mant * Math.pow(2, exp - (take - 1));
+      }
+
+      function dToFracStr(d) {
+        if (d.n === 0n) return "0";
+        if (d.s === 0) return d.n.toString();
+        const den = (1n << BigInt(d.s)).toString();
+        return `${d.n.toString()}/${den}`;
+      }
+
+      function formatDec(v) {
+        if (v === 0) return "0";
+        if (Math.abs(v) >= 0.01) return Number(v.toFixed(4)).toString();
+        if (Math.abs(v) >= 0.0001) return Number(v.toFixed(6)).toString();
+        return v.toExponential(2);
+      }
+
+      function setBnd(arr) {
+        for (let i = 1; i <= N; i++) {
+          arr[0][i] = arr[1][i];
+          arr[N + 1][i] = arr[N][i];
+          arr[i][0] = arr[i][1];
+          arr[i][N + 1] = arr[i][N];
+        }
+        arr[0][0] = typeof arr[0][1] === "number" ? 0.5 * (arr[1][0] + arr[0][1]) : normD(addD(arr[1][0], arr[0][1]).n, addD(arr[1][0], arr[0][1]).s + 1);
+        arr[0][N + 1] = typeof arr[0][1] === "number" ? 0.5 * (arr[1][N + 1] + arr[0][N]) : normD(addD(arr[1][N + 1], arr[0][N]).n, addD(arr[1][N + 1], arr[0][N]).s + 1);
+        arr[N + 1][0] = typeof arr[0][1] === "number" ? 0.5 * (arr[N][0] + arr[N + 1][1]) : normD(addD(arr[N][0], arr[N + 1][1]).n, addD(arr[N][0], arr[N + 1][1]).s + 1);
+        arr[N + 1][N + 1] = typeof arr[0][1] === "number" ? 0.5 * (arr[N][N + 1] + arr[N + 1][N]) : normD(addD(arr[N][N + 1], arr[N + 1][N]).n, addD(arr[N][N + 1], arr[N + 1][N]).s + 1);
+      }
+
+      function extractPatch(arr) {
+        const p = {};
+        for (let i = HALO_MIN; i <= HALO_MAX; i++) {
+          for (let j = HALO_MIN; j <= HALO_MAX; j++) {
+            p[`${i},${j}`] = arr[i][j];
+          }
+        }
+        return p;
+      }
+
+      function copyPatch(p) {
+        return Object.assign({}, p);
+      }
+
+      // Build exact timeline for Round 1 (k=0) and Round 2 (k=1)
+      const x0D = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => D_ZERO));
+      x0D[32][32] = D_ONE;
+      const xD = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => D_ZERO));
+
+      const exactFrames = [];
+      const keyframeIdx = {};
+
+      exactFrames.push({
+        type: "init",
+        round: 0,
+        k: -1,
+        i: null,
+        j: null,
+        phase: "init",
+        patch: extractPatch(xD),
+        isZeroStep: false,
+        title: "初始状态：x0 仅中心 (32,32) 为 1，x 全为 0",
+        insight: "扩散前所有密度集中在 (32,32)。x0 是固定输入，接下来两轮求解同一个时间步，轮间保留 x 且不再注入。"
+      });
+
+      function buildExactRound(roundNum, kIdx) {
+        for (let i = 1; i <= N; i++) {
+          for (let j = 1; j <= N; j++) {
+            const oldVal = xD[i][j];
+            const L = xD[i - 1][j];
+            const R = xD[i + 1][j];
+            const B = xD[i][j - 1];
+            const T = xD[i][j + 1];
+            const newVal = updateCellD(x0D[i][j], L, R, B, T);
+            const inView = i >= MIN_C && i <= MAX_C && j >= MIN_C && j <= MAX_C;
+
+            if (inView) {
+              const beforePatch = extractPatch(xD);
+              const isZeroStep = oldVal.n === 0n && newVal.n === 0n && x0D[i][j].n === 0n && L.n === 0n && R.n === 0n && B.n === 0n && T.n === 0n;
+              const previewIdx = exactFrames.length;
+              exactFrames.push({
+                type: "cell",
+                round: roundNum,
+                k: kIdx,
+                i, j,
+                phase: "preview",
+                patch: beforePatch,
+                x0v: x0D[i][j],
+                oldVal,
+                newVal,
+                L, R, B, T,
+                isZeroStep,
+                title: `第 ${roundNum} 轮 · 准备计算 (${i},${j})`,
+                insight: getCellInsight(roundNum, i, j, "preview", oldVal, newVal)
+              });
+              if (roundNum === 2 && i === 32 && j === 32) keyframeIdx.r2_center_preview = previewIdx;
+
+              xD[i][j] = newVal;
+              const afterPatch = copyPatch(beforePatch);
+              afterPatch[`${i},${j}`] = newVal;
+              const commitIdx = exactFrames.length;
+              exactFrames.push({
+                type: "cell",
+                round: roundNum,
+                k: kIdx,
+                i, j,
+                phase: "commit",
+                patch: afterPatch,
+                x0v: x0D[i][j],
+                oldVal,
+                newVal,
+                L, R, B, T,
+                isZeroStep,
+                title: `第 ${roundNum} 轮 · 写回 (${i},${j}) = ${dToFracStr(newVal)}`,
+                insight: getCellInsight(roundNum, i, j, "commit", oldVal, newVal)
+              });
+              if (roundNum === 1 && i === 32 && j === 32) keyframeIdx.r1_center_commit = commitIdx;
+              if (roundNum === 2 && i === 32 && j === 32) keyframeIdx.r2_center_commit = commitIdx;
+            } else {
+              xD[i][j] = newVal;
+            }
+          }
+        }
+        setBnd(xD);
+        const endIdx = exactFrames.length;
+        exactFrames.push({
+          type: "round_end",
+          round: roundNum,
+          k: kIdx,
+          i: null,
+          j: null,
+          phase: "round_end",
+          patch: extractPatch(xD),
+          isZeroStep: false,
+          title: `第 ${roundNum} 轮结束（已执行 set_bnd 边界更新）`,
+          insight: roundNum === 1
+            ? "第 1 轮结束：非零值只集中在中心、上方、右方和右上区域，因为扫描到左、下邻格时 (32,32) 还是 0。"
+            : "第 2 轮结束：左、下为 1/16，右、上已更新到 73/1024。这种初期不对称纯粹来自扫描顺序，不能解读成向右上的流速！"
+        });
+        if (roundNum === 1) keyframeIdx.r1_end = endIdx;
+        if (roundNum === 2) keyframeIdx.r2_end = endIdx;
+      }
+
+      function getCellInsight(round, i, j, phase, oldVal, newVal) {
+        if (round === 1 && i === 32 && j === 32) {
+          return phase === "preview"
+            ? "首次遇到非零的 x₀ = 1！此刻四邻全为 0，即将把中心写成 1/2。"
+            : "中心写入 1/2。接下来算上方 (32,33) 和右方 (33,32) 时，都会立即读到这个刚写入的新值！";
+        }
+        if (round === 1 && i === 32 && j === 33) {
+          return "下方 (32,32) 刚在本轮更新为 1/2，所以 (32,33) 立刻从 0 变成 1/16；而下方的 (32,31) 早已扫过，本轮仍为 0。";
+        }
+        if (round === 1 && i === 33 && j === 32) {
+          return "左方 (32,32) 刚在本轮更新为 1/2，所以 (33,32) 立刻得到 1/16；左侧的 (31,32) 本轮早已扫过，仍为 0。";
+        }
+        if (round === 2 && i === 31 && j === 32) {
+          return "轮到左邻 (31,32) 了！右方 (32,32) 是第 1 轮留下的 1/2，所以这一格终于从 0 更新到 1/16。";
+        }
+        if (round === 2 && i === 32 && j === 31) {
+          return "轮到下邻 (32,31) 了！上方 (32,32) 是第 1 轮留下的 1/2，所以这一格也从 0 更新到 1/16。";
+        }
+        if (round === 2 && i === 32 && j === 32) {
+          return phase === "preview"
+            ? "关键暂停点！此刻四邻刚好都是 1/16（左、下来自本轮第 2 轮，右、上来自第 1 轮）。注意分子首项仍读固定的 x₀ = 1，而不是上一轮的 1/2。"
+            : "中心从 1/2 修正为 17/32 = 0.53125！随后再算右、上邻格时，它们会立即用到这个刚变大的 17/32。";
+        }
+        if (round === 2 && ((i === 32 && j === 33) || (i === 33 && j === 32))) {
+          return "它读到了第 2 轮刚修正过的中心 17/32，所以直接升到 73/1024 ≈ 0.0713，暂时比左、下的 1/16 (0.0625) 更大一点。";
+        }
+        if (i === MAX_C || j === MAX_C) {
+          return "位于 5×5 视野边缘：计算时会用到视野外一圈的真实邻格数值（已在代入式与网格外缘标出），确保与完整 64×64 网格严格一致。";
+        }
+        if (newVal.n === 0n) {
+          return "x₀ 与四个邻格目前都为 0，这一格保持 0。可开启「跳过全零格」自动略过这些格子。";
+        }
+        return `本轮扫描到 (${i},${j})：左、下使用本轮最新值，右、上使用上一轮的值，结果从 ${dToFracStr(oldVal)} 更新为 ${dToFracStr(newVal)}。`;
+      }
+
+      buildExactRound(1, 0);
+      buildExactRound(2, 1);
+
+      // Compute float64 snapshots up to Round 20 for convergence table & higher-round view
+      const x0F = Array.from({ length: SIZE }, () => new Float64Array(SIZE));
+      x0F[32][32] = 1;
+      const xF = Array.from({ length: SIZE }, () => new Float64Array(SIZE));
+
+      function maxResidualFloat(arr) {
+        let maxR = 0;
+        for (let i = 1; i <= N; i++) {
+          for (let j = 1; j <= N; j++) {
+            const s = arr[i - 1][j] + arr[i + 1][j] + arr[i][j - 1] + arr[i][j + 1];
+            const rhs = x0F[i][j] + 0.25 * s;
+            const r = Math.abs(2 * arr[i][j] - rhs);
+            if (r > maxR) maxR = r;
+          }
+        }
+        return maxR;
+      }
+
+      const roundSummaries = {};
+      const roundFloatSnapshots = {};
+
+      for (let r = 1; r <= 20; r++) {
+        for (let i = 1; i <= N; i++) {
+          for (let j = 1; j <= N; j++) {
+            xF[i][j] = (x0F[i][j] + 0.25 * (xF[i - 1][j] + xF[i + 1][j] + xF[i][j - 1] + xF[i][j + 1])) * 0.5;
+          }
+        }
+        setBnd(xF);
+        if ([1, 2, 5, 10, 20].includes(r)) {
+          const patch = {};
+          for (let i = HALO_MIN; i <= HALO_MAX; i++) {
+            for (let j = HALO_MIN; j <= HALO_MAX; j++) {
+              patch[`${i},${j}`] = xF[i][j];
+            }
+          }
+          const c = xF[32][32];
+          const L = xF[31][32];
+          const R = xF[33][32];
+          const B = xF[32][31];
+          const T = xF[32][33];
+          const res = maxResidualFloat(xF);
+          roundFloatSnapshots[r] = patch;
+          roundSummaries[r] = { round: r, c, L, R, B, T, diffLR: Math.abs(R - L), res };
+        }
+      }
+
+      // UI State
+      let currentIdx = 0;
+      let activeHighRound = null;
+      let displayFormat = "frac";
+      let playTimer = null;
+
+      // DOM elements
+      const elModeBadge = document.getElementById("modeBadge");
+      const elRoundLabel = document.getElementById("roundLabel");
+      const elPhaseLabel = document.getElementById("phaseLabel");
+      const elStepTitle = document.getElementById("stepTitle");
+      const elStepCounter = document.getElementById("stepCounter");
+      const elTimeline = document.getElementById("timeline");
+      const elGridX0 = document.getElementById("gridX0");
+      const elGridX = document.getElementById("gridX");
+      const elFormulaBox = document.getElementById("formulaBox");
+      const elInsightBox = document.getElementById("insightBox");
+      const elHaloNotice = document.getElementById("haloNotice");
+      const elNeighborBars = document.getElementById("neighborBars");
+      const elCurStatsBadge = document.getElementById("curStatsBadge");
+      const elSummaryTbody = document.getElementById("summaryTbody");
+      const elBtnPlay = document.getElementById("btnPlay");
+      const elChkSkipZero = document.getElementById("chkSkipZero");
+      const elSpeedSelect = document.getElementById("speedSelect");
+      const elBtnFmtFrac = document.getElementById("btnFmtFrac");
+      const elBtnFmtDec = document.getElementById("btnFmtDec");
+
+      elTimeline.max = String(exactFrames.length - 1);
+
+      function valToFloat(v) {
+        return typeof v === "number" ? v : dToFloat(v);
+      }
+
+      function valToStr(v, forceDec = false) {
+        if (typeof v === "number") return formatDec(v);
+        if (forceDec || displayFormat === "dec") return formatDec(dToFloat(v));
+        return dToFracStr(v);
+      }
+
+      function renderCellValueHTML(v, isSmall = false) {
+        if (typeof v === "number" || displayFormat === "dec") {
+          const fv = valToFloat(v);
+          return `<span class="font-mono tabular-nums text-xs" style="color: ${fv === 0 ? "var(--vs-muted)" : "var(--vs-fg-bright)"};">${formatDec(fv)}</span>`;
+        }
+        if (v.n === 0n) return `<span class="font-mono text-xs" style="color: var(--vs-muted);">0</span>`;
+        if (v.s === 0) return `<span class="font-mono text-xs font-semibold" style="color: var(--vs-fg-bright);">${v.n.toString()}</span>`;
+        const str = dToFracStr(v);
+        if (str.length <= 6 && !isSmall) {
+          return `<span class="frac-inline font-mono tabular-nums" style="color: var(--vs-fg-bright);"><span class="num">${v.n.toString()}</span><span class="den">${(1n << BigInt(v.s)).toString()}</span></span>`;
+        }
+        return `<span class="font-mono tabular-nums text-xs break-all leading-tight" style="color: var(--vs-fg-bright);">${str}</span>`;
+      }
+
+      function heatBg(valFloat, maxRef) {
+        if (valFloat <= 0) return "var(--vs-bg)";
+        const ratio = Math.min(1, Math.sqrt(valFloat / maxRef));
+        const pct = Math.round(12 + ratio * 55);
+        return `color-mix(in srgb, var(--vs-primary) ${pct}%, var(--vs-bg))`;
+      }
+
+      function stopPlay() {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        elBtnPlay.textContent = "播放";
+      }
+
+      function startPlay() {
+        if (activeHighRound !== null) {
+          activeHighRound = null;
+          currentIdx = 0;
+        }
+        if (currentIdx >= exactFrames.length - 1) currentIdx = 0;
+        elBtnPlay.textContent = "暂停";
+        const speed = Number(elSpeedSelect.value);
+        playTimer = setInterval(() => {
+          const moved = stepForward();
+          if (!moved) stopPlay();
+        }, speed);
+      }
+
+      function stepForward() {
+        if (activeHighRound !== null) {
+          activeHighRound = null;
+          currentIdx = keyframeIdx.r2_end;
+          render();
+          return false;
+        }
+        const skip = elChkSkipZero.checked;
+        let next = currentIdx + 1;
+        while (skip && next < exactFrames.length - 1 && exactFrames[next].isZeroStep) {
+          next++;
+        }
+        if (next >= exactFrames.length) {
+          return false;
+        }
+        currentIdx = next;
+        render();
+        return currentIdx < exactFrames.length - 1;
+      }
+
+      function stepBackward() {
+        if (activeHighRound !== null) {
+          activeHighRound = null;
+          currentIdx = keyframeIdx.r2_end;
+          render();
+          return;
+        }
+        const skip = elChkSkipZero.checked;
+        let prev = currentIdx - 1;
+        while (skip && prev > 0 && exactFrames[prev].isZeroStep) {
+          prev--;
+        }
+        currentIdx = Math.max(0, prev);
+        render();
+      }
+
+      function jumpToCell(i, j) {
+        stopPlay();
+        activeHighRound = null;
+        const curRound = exactFrames[currentIdx].round || 1;
+        let idx = exactFrames.findIndex(f => f.type === "cell" && f.round === curRound && f.i === i && f.j === j && f.phase === "preview");
+        if (idx === -1) {
+          idx = exactFrames.findIndex(f => f.type === "cell" && f.i === i && f.j === j && f.phase === "preview");
+        }
+        if (idx !== -1) {
+          currentIdx = idx;
+          render();
+        }
+      }
+
+      function renderGridTable(container, isX0, frame, patch) {
+        const ti = frame ? frame.i : null;
+        const tj = frame ? frame.j : null;
+        const isCell = frame && frame.type === "cell";
+        const isCommit = isCell && frame.phase === "commit";
+        const maxRef = isX0 ? 1.0 : 0.6;
+
+        const showRightHalo = !isX0 && isCell && ti === MAX_C;
+        const showTopHalo = !isX0 && isCell && tj === MAX_C;
+        const showLeftHalo = !isX0 && isCell && ti === MIN_C;
+        const showBottomHalo = !isX0 && isCell && tj === MIN_C;
+
+        let html = `<div class="grid gap-1" style="grid-template-columns: 28px repeat(5, minmax(0, 1fr));">`;
+
+        if (showTopHalo) {
+          html += `<div></div>`;
+          for (let i = MIN_C; i <= MAX_C; i++) {
+            if (i === ti) {
+              const hv = patch[`${i},${MAX_C + 1}`];
+              html += `<div class="flex justify-center pb-0.5"><span class="halo-pill px-1.5 py-0.5 rounded border font-mono" style="border-color: var(--vs-link); color: var(--vs-link);" title="视野外上邻格 (${i},${MAX_C + 1})">↑${valToStr(hv)}</span></div>`;
+            } else {
+              html += `<div></div>`;
+            }
+          }
+        }
+
+        for (let j = MAX_C; j >= MIN_C; j--) {
+          html += `<div class="flex items-center justify-end pr-1 text-xs font-mono tabular-nums" style="color: var(--vs-muted);">${j}</div>`;
+          for (let i = MIN_C; i <= MAX_C; i++) {
+            const val = isX0 ? (i === 32 && j === 32 ? D_ONE : D_ZERO) : patch[`${i},${j}`];
+            const fv = valToFloat(val);
+            const isTarget = isCell && i === ti && j === tj;
+            let cls = "gs-cell relative h-12 sm:h-14 rounded-md border flex flex-col items-center justify-center p-0.5 text-center select-none";
+            let badge = "";
+
+            if (isX0) {
+              if (isTarget) cls += " gs-x0-target";
+            } else {
+              cls += " cursor-pointer";
+              if (isTarget) {
+                cls += isCommit ? " gs-commit" : " gs-target";
+                badge = `<span class="absolute top-0.5 right-1 font-mono text-xs font-semibold leading-none" style="color: var(--vs-warning);">${isCommit ? "新" : "X"}</span>`;
+              } else if (isCell) {
+                if ((i === ti - 1 && j === tj) || (i === ti && j === tj - 1)) {
+                  cls += " gs-nb-cur";
+                  badge = `<span class="absolute top-0.5 left-1 text-xs leading-none font-medium" style="color: var(--vs-success);">${i === ti - 1 ? "左" : "下"}</span>`;
+                } else if ((i === ti + 1 && j === tj) || (i === ti && j === tj + 1)) {
+                  cls += " gs-nb-prev";
+                  badge = `<span class="absolute top-0.5 left-1 text-xs leading-none font-medium" style="color: var(--vs-link);">${i === ti + 1 ? "右" : "上"}</span>`;
+                }
+              }
+            }
+
+            const centerTag = (i === 32 && j === 32 && !badge)
+              ? `<span class="absolute top-0.5 right-1 text-xs leading-none" style="color: var(--vs-muted);">C</span>`
+              : "";
+
+            const contentHTML = (isTarget && !isCommit && !isX0)
+              ? `<span class="font-mono text-xs font-bold" style="color: var(--vs-warning);">[X]</span><span class="font-mono text-xs leading-none mt-0.5" style="color: var(--vs-muted);">${valToStr(frame.oldVal)}</span>`
+              : renderCellValueHTML(val, false);
+
+            const dataAttr = isX0 ? "" : `data-i="${i}" data-j="${j}"`;
+            html += `<div ${dataAttr} class="${cls}" style="background-color: ${heatBg(fv, maxRef)}; border-color: var(--vs-card-border);" title="(${i},${j}) = ${typeof val === 'number' ? formatDec(val) : `${dToFracStr(val)} ≈ ${formatDec(fv)}`}">${badge}${centerTag}${contentHTML}</div>`;
+          }
+        }
+
+        html += `<div class="text-xs font-mono text-right pr-1 pt-1" style="color: var(--vs-muted);">y\\x</div>`;
+        for (let i = MIN_C; i <= MAX_C; i++) {
+          html += `<div class="text-center text-xs font-mono pt-1 tabular-nums" style="color: var(--vs-muted);">${i}</div>`;
+        }
+
+        if (showBottomHalo) {
+          html += `<div></div>`;
+          for (let i = MIN_C; i <= MAX_C; i++) {
+            if (i === ti) {
+              const hv = patch[`${i},${MIN_C - 1}`];
+              html += `<div class="flex justify-center pt-0.5"><span class="halo-pill px-1.5 py-0.5 rounded border font-mono" style="border-color: var(--vs-success); color: var(--vs-success);" title="视野外下邻格 (${i},${MIN_C - 1})">↓${valToStr(hv)}</span></div>`;
+            } else {
+              html += `<div></div>`;
+            }
+          }
+        }
+
+        html += `</div>`;
+
+        if (showRightHalo) {
+          const hv = patch[`${MAX_C + 1},${tj}`];
+          html += `<div class="mt-1.5 flex justify-end"><span class="halo-pill px-2 py-0.5 rounded border font-mono" style="border-color: var(--vs-link); color: var(--vs-link);">视野外右邻 (${MAX_C + 1},${tj}) = ${valToStr(hv)}</span></div>`;
+        }
+        if (showLeftHalo) {
+          const hv = patch[`${MIN_C - 1},${tj}`];
+          html += `<div class="mt-1.5 flex justify-start"><span class="halo-pill px-2 py-0.5 rounded border font-mono" style="border-color: var(--vs-success); color: var(--vs-success);">视野外左邻 (${MIN_C - 1},${tj}) = ${valToStr(hv)}</span></div>`;
+        }
+
+        container.innerHTML = html;
+
+        if (!isX0) {
+          container.querySelectorAll("[data-i]").forEach(el => {
+            el.addEventListener("click", () => {
+              jumpToCell(Number(el.dataset.i), Number(el.dataset.j));
+            });
+          });
+        }
+      }
+
+      function renderNeighborBars(patch) {
+        const items = [
+          { label: "左 (31,32)", val: patch["31,32"], color: "var(--vs-success)" },
+          { label: "下 (32,31)", val: patch["32,31"], color: "var(--vs-success)" },
+          { label: "右 (33,32)", val: patch["33,32"], color: "var(--vs-link)" },
+          { label: "上 (32,33)", val: patch["32,33"], color: "var(--vs-link)" }
+        ];
+        const maxVal = Math.max(0.08, ...items.map(it => valToFloat(it.val)));
+        const vals = items.map(it => valToFloat(it.val));
+        const spread = Math.max(...vals) - Math.min(...vals);
+
+        elCurStatsBadge.textContent = `四邻极差: ${formatDec(spread)}`;
+        elNeighborBars.innerHTML = items.map(it => {
+          const fv = valToFloat(it.val);
+          const pct = Math.min(100, (fv / maxVal) * 100);
+          return `
+            <div class="p-2 rounded-md space-y-1.5" style="background-color: var(--vs-content); border: 1px solid var(--vs-card-border);">
+              <div class="flex items-center justify-between text-xs gap-1">
+                <span class="font-mono" style="color: var(--vs-muted);">${it.label}</span>
+                <span class="font-mono font-semibold tabular-nums" style="color: var(--vs-fg-bright);">${valToStr(it.val)}</span>
+              </div>
+              <div class="h-1.5 w-full rounded-full overflow-hidden" style="background-color: var(--vs-bg);">
+                <div class="h-full rounded-full transition-all duration-200" style="width: ${pct}%; background-color: ${it.color};"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderSummaryTable(highlightRound) {
+        const rows = [1, 2, 5, 10, 20].map(r => {
+          const s = roundSummaries[r];
+          const isActive = highlightRound === r;
+          const rowStyle = isActive
+            ? 'style="background-color: color-mix(in srgb, var(--vs-primary) 22%, var(--vs-bg)); border-bottom: 1px solid var(--vs-card-border);"'
+            : 'style="border-bottom: 1px solid var(--vs-card-border);"';
+          const exactLabel = r === 1 ? "1/2" : r === 2 ? "17/32" : formatDec(s.c);
+          const leftLabel = r === 1 ? "0" : r === 2 ? "1/16" : formatDec(s.L);
+          const rightLabel = r === 1 ? "1/16" : r === 2 ? "73/1024" : formatDec(s.R);
+          const showC = (r <= 2 && displayFormat === "frac") ? exactLabel : formatDec(s.c);
+          const showL = (r <= 2 && displayFormat === "frac") ? leftLabel : formatDec(s.L);
+          const showR = (r <= 2 && displayFormat === "frac") ? rightLabel : formatDec(s.R);
+          return `
+            <tr data-sum-round="${r}" class="cursor-pointer transition-colors" ${rowStyle}>
+              <td class="py-1.5 pr-3 font-sans font-medium" style="color: var(--vs-fg-bright);">第 ${r} 轮${isActive ? " ←" : ""}</td>
+              <td class="py-1.5 px-2" style="color: var(--vs-fg-bright);">${showC}</td>
+              <td class="py-1.5 px-2" style="color: var(--vs-success);">${showL}</td>
+              <td class="py-1.5 px-2" style="color: var(--vs-link);">${showR}</td>
+              <td class="py-1.5 px-2" style="color: var(--vs-fg);">${formatDec(s.diffLR)}</td>
+              <td class="py-1.5 pl-2 text-right" style="color: var(--vs-muted);">${formatDec(s.res)}</td>
+            </tr>
+          `;
+        }).join("");
+        elSummaryTbody.innerHTML = rows;
+        elSummaryTbody.querySelectorAll("[data-sum-round]").forEach(tr => {
+          tr.addEventListener("mouseenter", () => {
+            if (!tr.style.backgroundColor) tr.style.backgroundColor = "var(--vs-hover)";
+          });
+          tr.addEventListener("mouseleave", () => {
+            if (tr.style.backgroundColor === "var(--vs-hover)" || tr.style.backgroundColor === "rgb(42, 45, 46)") {
+              tr.style.backgroundColor = "";
+            }
+          });
+          tr.addEventListener("click", () => {
+            stopPlay();
+            const r = Number(tr.dataset.sumRound);
+            if (r === 1) {
+              activeHighRound = null;
+              currentIdx = keyframeIdx.r1_end;
+            } else if (r === 2) {
+              activeHighRound = null;
+              currentIdx = keyframeIdx.r2_end;
+            } else {
+              activeHighRound = r;
+            }
+            render();
+          });
+        });
+      }
+
+      function styleFmtBtn(btn, active, disabled = false) {
+        if (disabled) {
+          btn.style.backgroundColor = "var(--vs-content)";
+          btn.style.color = "var(--vs-muted)";
+          btn.style.opacity = "0.45";
+          btn.style.cursor = "not-allowed";
+        } else if (active) {
+          btn.style.backgroundColor = "var(--vs-primary)";
+          btn.style.color = "var(--vs-primary-fg)";
+          btn.style.opacity = "1";
+          btn.style.cursor = "pointer";
+        } else {
+          btn.style.backgroundColor = "var(--vs-content)";
+          btn.style.color = "var(--vs-muted)";
+          btn.style.opacity = "1";
+          btn.style.cursor = "pointer";
+        }
+      }
+
+      function render() {
+        if (activeHighRound !== null) {
+          styleFmtBtn(elBtnFmtFrac, false, true);
+          styleFmtBtn(elBtnFmtDec, true, false);
+        } else {
+          styleFmtBtn(elBtnFmtFrac, displayFormat === "frac", false);
+          styleFmtBtn(elBtnFmtDec, displayFormat === "dec", false);
+        }
+
+        document.querySelectorAll(".round-btn").forEach(btn => {
+          const r = Number(btn.dataset.round);
+          btn.style.borderColor = activeHighRound === r ? "var(--vs-primary)" : "var(--vs-border)";
+          btn.style.fontWeight = activeHighRound === r ? "600" : "400";
+        });
+
+        if (activeHighRound !== null) {
+          const patch = roundFloatSnapshots[activeHighRound];
+          const s = roundSummaries[activeHighRound];
+          elModeBadge.textContent = "小数收敛模式";
+          elRoundLabel.textContent = `第 ${activeHighRound} 轮 (k=${activeHighRound - 1})`;
+          elPhaseLabel.textContent = "整轮结束";
+          elStepTitle.textContent = `第 ${activeHighRound} 轮结束（完整 64×64 网格 Float64 计算）`;
+          elStepCounter.textContent = `R${activeHighRound} / R20`;
+          elTimeline.value = String(exactFrames.length - 1);
+          elHaloNotice.classList.add("hidden");
+
+          renderGridTable(elGridX0, true, null, patch);
+          renderGridTable(elGridX, false, null, patch);
+
+          elFormulaBox.innerHTML = `<div class="text-xs" style="color: var(--vs-muted);">当前查看的是第 <span class="font-mono" style="color: var(--vs-fg-bright);">${activeHighRound}</span> 轮结束后的稳态逼近结果。中心密度为 <span class="font-mono font-semibold" style="color: var(--vs-fg-bright);">${formatDec(s.c)}</span>，左/右邻格差值为 <span class="font-mono font-semibold" style="color: var(--vs-fg-bright);">${formatDec(s.diffLR)}</span>，全场最大残差已降至 <span class="font-mono font-semibold" style="color: var(--vs-fg-bright);">${formatDec(s.res)}</span>。</div>`;
+          elInsightBox.textContent = activeHighRound >= 20
+            ? "到第 20 轮时，扫描顺序造成的初期不对称已几乎消失（左、右、下、上几乎完全一致），方程残差也非常小。这正是 Stam 原文默认使用 20 轮 Gauss–Seidel 迭代的直观效果。"
+            : `第 ${activeHighRound} 轮：相比前两轮，四邻差异迅速缩小，密度分布正在向四方向对称的真实解收敛。点击「第 20 轮」或切回「R2 中心代入前」继续对比。`;
+
+          renderNeighborBars(patch);
+          renderSummaryTable(activeHighRound);
+          return;
+        }
+
+        const frame = exactFrames[currentIdx];
+        elModeBadge.textContent = displayFormat === "frac" ? "精确分数模式" : "小数显示模式";
+        elRoundLabel.textContent = frame.round === 0 ? "未开始" : `第 ${frame.round} 轮 (k=${frame.k})`;
+        elPhaseLabel.textContent =
+          frame.phase === "init" ? "初始" :
+          frame.phase === "preview" ? "代入前" :
+          frame.phase === "commit" ? "写回后" : "整轮结束";
+        elStepTitle.textContent = frame.title;
+        elStepCounter.textContent = `${currentIdx} / ${exactFrames.length - 1}`;
+        elTimeline.value = String(currentIdx);
+
+        renderGridTable(elGridX0, true, frame, frame.patch);
+        renderGridTable(elGridX, false, frame, frame.patch);
+
+        if (frame.type === "cell") {
+          const haloTags = [];
+          if (frame.i === MIN_C) haloTags.push(`左 (${MIN_C - 1},${frame.j})`);
+          if (frame.i === MAX_C) haloTags.push(`右 (${MAX_C + 1},${frame.j})`);
+          if (frame.j === MIN_C) haloTags.push(`下 (${frame.i},${MIN_C - 1})`);
+          if (frame.j === MAX_C) haloTags.push(`上 (${frame.i},${MAX_C + 1})`);
+          if (haloTags.length > 0) {
+            elHaloNotice.textContent = `包含视野外邻格：${haloTags.join("、")}`;
+            elHaloNotice.classList.remove("hidden");
+          } else {
+            elHaloNotice.classList.add("hidden");
+          }
+
+          const x0Str = valToStr(frame.x0v);
+          const lStr = valToStr(frame.L);
+          const rStr = valToStr(frame.R);
+          const bStr = valToStr(frame.B);
+          const tStr = valToStr(frame.T);
+          const newStr = valToStr(frame.newVal);
+          const newDec = formatDec(dToFloat(frame.newVal));
+          const oldStr = valToStr(frame.oldVal);
+
+          const resultPart = frame.phase === "commit"
+            ? `<span class="font-mono font-bold px-2 py-0.5 rounded" style="background-color: color-mix(in srgb, var(--vs-warning) 22%, var(--vs-bg)); color: var(--vs-warning);">= ${newStr}${displayFormat === "frac" && frame.newVal.n !== 0n && frame.newVal.s > 0 ? ` (${newDec})` : ""}</span>`
+            : `<span class="font-mono text-xs px-2 py-0.5 rounded border border-dashed" style="border-color: var(--vs-warning); color: var(--vs-muted);">待写回（当前仍为 ${oldStr}）</span>`;
+
+          elFormulaBox.innerHTML = `
+            <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2 font-mono text-xs sm:text-sm">
+              <span class="font-semibold" style="color: var(--vs-warning);">x[${frame.i},${frame.j}]</span>
+              <span>=</span>
+              <span>(</span>
+              <span class="px-1.5 py-0.5 rounded border" style="border-color: var(--vs-warning); color: var(--vs-warning); background-color: var(--vs-content);" title="固定输入 x0[${frame.i},${frame.j}]">x₀=${x0Str}</span>
+              <span>+ 0.25 × (</span>
+              <span class="px-1.5 py-0.5 rounded border" style="border-color: var(--vs-success); color: var(--vs-success); background-color: var(--vs-content);" title="左邻（本轮）">L:${lStr}</span>
+              <span>+</span>
+              <span class="px-1.5 py-0.5 rounded border" style="border-color: var(--vs-link); color: var(--vs-link); background-color: var(--vs-content);" title="右邻（上轮）">R:${rStr}</span>
+              <span>+</span>
+              <span class="px-1.5 py-0.5 rounded border" style="border-color: var(--vs-success); color: var(--vs-success); background-color: var(--vs-content);" title="下邻（本轮）">B:${bStr}</span>
+              <span>+</span>
+              <span class="px-1.5 py-0.5 rounded border" style="border-color: var(--vs-link); color: var(--vs-link); background-color: var(--vs-content);" title="上邻（上轮）">T:${tStr}</span>
+              <span>)) / 2</span>
+              ${resultPart}
+            </div>
+          `;
+        } else {
+          elHaloNotice.classList.add("hidden");
+          elFormulaBox.innerHTML = frame.type === "init"
+            ? `<div class="text-xs" style="color: var(--vs-muted);">点击「播放」或「下一步」开始第 1 轮扫描，也可以直接点击上方关键节点（如 <span class="font-mono" style="color: var(--vs-fg-bright);">R1 中心 (32,32)</span> 或 <span class="font-mono" style="color: var(--vs-fg-bright);">R2 中心代入前</span>）。</div>`
+            : `<div class="text-xs" style="color: var(--vs-muted);">本轮全部 64×64 内部格扫描完成并已执行边界更新 <span class="font-mono" style="color: var(--vs-fg-bright);">set_bnd(N, 0, x)</span>。点击「下一步」${frame.round === 1 ? "进入第 2 轮" : "或点击下方第 5 / 10 / 20 轮观察收敛"}。</div>`;
+        }
+
+        elInsightBox.textContent = frame.insight;
+        renderNeighborBars(frame.patch);
+        renderSummaryTable(frame.phase === "round_end" ? frame.round : null);
+      }
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        stopPlay();
+        activeHighRound = null;
+        currentIdx = 0;
+        render();
+      });
+
+      document.getElementById("btnPrev").addEventListener("click", () => {
+        stopPlay();
+        stepBackward();
+      });
+
+      document.getElementById("btnNext").addEventListener("click", () => {
+        stopPlay();
+        stepForward();
+      });
+
+      elBtnPlay.addEventListener("click", () => {
+        if (playTimer) stopPlay();
+        else startPlay();
+      });
+
+      elSpeedSelect.addEventListener("change", () => {
+        if (playTimer) {
+          stopPlay();
+          startPlay();
+        }
+      });
+
+      elTimeline.addEventListener("input", () => {
+        stopPlay();
+        activeHighRound = null;
+        currentIdx = Number(elTimeline.value);
+        render();
+      });
+
+      elBtnFmtFrac.addEventListener("click", () => {
+        if (activeHighRound !== null) return;
+        displayFormat = "frac";
+        render();
+      });
+
+      elBtnFmtDec.addEventListener("click", () => {
+        displayFormat = "dec";
+        render();
+      });
+
+      document.querySelectorAll(".jump-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          stopPlay();
+          activeHighRound = null;
+          const key = btn.dataset.jump;
+          if (keyframeIdx[key] !== undefined) {
+            currentIdx = keyframeIdx[key];
+            render();
+          }
+        });
+      });
+
+      document.querySelectorAll(".round-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          stopPlay();
+          activeHighRound = Number(btn.dataset.round);
+          render();
+        });
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          stopPlay();
+          stepForward();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          stopPlay();
+          stepBackward();
+        } else if (e.key === " ") {
+          e.preventDefault();
+          if (playTimer) stopPlay();
+          else startPlay();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
